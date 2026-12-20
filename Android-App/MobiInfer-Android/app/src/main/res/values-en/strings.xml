@@ -50,7 +50,7 @@
          Preset English disclaimer and other strings that are already English,
          are intentionally omitted. -->
 
-    <string name="app_name">MobiInfer</string>
+    <string name="app_name">MobiInfer X14</string>
     <string name="app_title">MobiInfer</string>
     <string name="app_title_text">MobiInfer</string>
     <string name="welcome_title">Welcome to MobiInfer</string>

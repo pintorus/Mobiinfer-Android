@@ -324,8 +324,14 @@ object ModelPrefsStore {
         return PrefillProgress.effectiveMaxContextSize(modelMax, totalRamMb)
     }
 
-    fun getContextSize(context: Context, activeBackend: RuntimeBackend): Int =
-        getContextSize(prefs(context), getMaxContextSize(context, activeBackend))
+    fun getContextSize(context: Context, activeBackend: RuntimeBackend): Int {
+        val max = getMaxContextSize(context, activeBackend)
+        val preferences = prefs(context)
+        // Start Qwen4 at the RAM ceiling. Always respect a smaller manual setting.
+        if (!preferences.contains(KEY_CONTEXT_SIZE) &&
+            supportsStreamingMillionContext(getSelectedModel(context, activeBackend))) return max
+        return getContextSize(preferences, max)
+    }
 
     internal fun getContextSize(preferences: SharedPreferences, maxContextSize: Int): Int =
         PrefillProgress.alignContextSize(
@@ -340,7 +346,7 @@ object ModelPrefsStore {
 
     internal fun setContextSize(preferences: SharedPreferences, maxContextSize: Int, value: Int) {
         require(value in MIN_CONTEXT_SIZE..maxContextSize && value % CONTEXT_SIZE_STEP == 0)
-        val current = getContextSize(preferences, maxContextSize)
+        val current = preferences.getInt(KEY_CONTEXT_SIZE, -1)
         val editor = preferences.edit().putInt(KEY_CONTEXT_SIZE, value)
         if (value != current) editor.putBoolean(KEY_RUNTIME_RELOAD, true)
         editor.apply()

@@ -1995,7 +1995,7 @@ class LlamaEngine private constructor(
                 System.loadLibrary("mobiinfer")
                 runCatching { nativeSetCacheDir(context.cacheDir.absolutePath) }
                     .onFailure { Log.w(TAG, "Failed to register native cache dir", it) }
-                init(nativeLibDir, allowHtp = !isMediaTekDevice())
+                init(nativeLibDir, allowHtp = false)
                 try {
                     nativeConfigureKvSnapshots(
                         kvSnapshotDir(context).absolutePath,

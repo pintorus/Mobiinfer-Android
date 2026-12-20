@@ -370,9 +370,6 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             handleIncomingShareIntent(intent)
         }
-
-        // Silent once-a-day check; the manual entry is in the drawer footer.
-        otaUpdateCoordinator.checkForUpdates(manual = false)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -942,10 +939,7 @@ class MainActivity : AppCompatActivity() {
                 modelName = LlamaEngine.getSelectedModel(applicationContext).displayName,
             )
         }
-        findViewById<View>(R.id.btn_check_update).setOnClickListener {
-            drawerLayout.closeDrawers()
-            otaUpdateCoordinator.checkForUpdates(manual = true)
-        }
+        findViewById<View>(R.id.btn_check_update).visibility = View.GONE
 
         etInput.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) {

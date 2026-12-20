@@ -172,7 +172,7 @@ class ModelInfoDualRepoTest {
         val vkModels = ModelInfo.availableModelsFor(RuntimeBackend.GPU_VULKAN)
         assertFalse(vkModels.any { it.expertsDirectory != null })
         assertFalse(vkModels.any { it.isImage })
-        assertEquals("qwen3-vl-4b-instruct", ModelInfo.defaultModelFor(RuntimeBackend.GPU_VULKAN).id)
+        assertEquals("qwen4-35b-a3b-q2k", ModelInfo.defaultModelFor(RuntimeBackend.GPU_VULKAN).id)
 
         val q4 = ModelInfo.findModelFor("qwen4-35b-a3b-q2k", RuntimeBackend.GPU_VULKAN)
         assertNotNull(q4)
@@ -202,9 +202,9 @@ class ModelInfoDualRepoTest {
     @Test
     fun cpuFallbackLabelsModelsAndHidesNpuOnlyBundles() {
         val def = ModelInfo.defaultModelFor(RuntimeBackend.CPU)
-        assertEquals("qwen3-vl-4b-instruct", def.id)
+        assertEquals("qwen4-35b-a3b-q2k", def.id)
         assertTrue(def.displayName.contains("CPU"))
-        assertEquals("Qwen/Qwen3-VL-4B-Instruct-GGUF", def.msRepo)
+        assertEquals("fengerhu1/Qwen4-35B-A3B-gguf-q2k", def.msRepo)
 
         val models = ModelInfo.availableModelsFor(RuntimeBackend.CPU)
         assertTrue(models.any { it.id == "qwen4-35b-a3b-q2k" })

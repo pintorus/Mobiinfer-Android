@@ -46,7 +46,7 @@
     <string name="local_api_load_failed">模型加载失败，请检查模型文件。</string>
     <string name="local_api_start_failed">无法启动本地 API，请确认端口 %1$d 未被占用。</string>
     <string name="model_desc_v47_npu">Hexagon 端侧多模态模型；可一键下载主模型、视觉权重、DSpark 草稿和 40 层专家 (35B-A3B)</string>
-    <string name="app_name">MobiInfer</string>
+    <string name="app_name">MobiInfer X14</string>
     <string name="app_title">MobiInfer</string>
     <string name="app_title_text">MobiInfer</string>
     <string name="welcome_title">你好，我是 MobiInfer</string>

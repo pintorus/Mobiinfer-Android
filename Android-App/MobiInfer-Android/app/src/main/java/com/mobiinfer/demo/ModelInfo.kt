@@ -893,15 +893,10 @@ data class ModelInfo(
             return if (installedRetired.isEmpty()) active else active + installedRetired
         }
 
-        /** Default model for [backend]. Non-Snapdragon devices start on compact Qwen3-VL-4B. */
+        /** Prefer standard Qwen4 Q2_K weights on both Vulkan and CPU. */
         fun defaultModelFor(backend: RuntimeBackend): ModelInfo {
             val models = availableModelsFor(backend)
-            if (backend.isHexagonNpu) {
-                return models.firstOrNull { it.id == DEFAULT_MODEL.id } ?: models.first()
-            }
-            return models.firstOrNull { it.id == "qwen3-vl-4b-instruct" }
-                ?: models.firstOrNull { it.id == DEFAULT_MODEL.id }
-                ?: DEFAULT_MODEL.resolvedForBackend(backend)
+            return models.firstOrNull { it.id == DEFAULT_MODEL.id } ?: models.first()
         }
 
         /**
