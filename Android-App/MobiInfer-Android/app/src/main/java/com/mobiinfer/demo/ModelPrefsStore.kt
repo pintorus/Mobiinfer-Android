@@ -143,6 +143,12 @@ object ModelPrefsStore {
     internal fun seedDeviceDefaults(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val prefs = prefs(context)
+        if (Build.SOC_MODEL.startsWith("SM8650", ignoreCase = true) &&
+            !prefs.getBoolean("x14_speed_v1", false)) {
+            prefs.edit().putBoolean("x14_speed_v1", true)
+                .putBoolean(KEY_ENABLE_THINKING, false)
+                .putInt(KEY_CONTEXT_SIZE, MAX_LONG_CONTEXT_SIZE).apply()
+        }
         if (prefs.all.isNotEmpty()) return
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val info = ActivityManager.MemoryInfo()
@@ -315,6 +321,8 @@ object ModelPrefsStore {
 
     fun getMaxContextSize(context: Context, activeBackend: RuntimeBackend): Int {
         val model = getSelectedModel(context, activeBackend)
+        if (activeBackend.isHexagonNpu && model.id == "qwen4-35b-a3b-q2k")
+            return MAX_LONG_CONTEXT_SIZE
         val modelMax = modelMaxContextSize(model)
         if (modelMax <= MAX_LONG_CONTEXT_SIZE) return modelMax
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

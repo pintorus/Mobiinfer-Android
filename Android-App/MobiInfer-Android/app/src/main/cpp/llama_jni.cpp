@@ -1133,7 +1133,8 @@ Java_com_mobiinfer_demo_LlamaEngine_load(JNIEnv *env, jobject, jstring jmodel_pa
     llama_model_params model_params = llama_model_default_params();
     const bool tight_vmem = (active_backend == RuntimeBackend::NPU_HEXAGON) && tight_htp_vmem();
     g_requested_context_size = context_size > 0 ? context_size : DEFAULT_CONTEXT_SIZE;
-    if (tight_vmem && g_requested_context_size > TIGHT_VMEM_CONTEXT_SIZE) {
+    // Bundles set their own limits in MoeRuntime, including the host-KV profile.
+    if (!jexperts_path && tight_vmem && g_requested_context_size > TIGHT_VMEM_CONTEXT_SIZE) {
         // Keep the KV cache small enough for the single HTP mapping window.
         g_requested_context_size = TIGHT_VMEM_CONTEXT_SIZE;
     }

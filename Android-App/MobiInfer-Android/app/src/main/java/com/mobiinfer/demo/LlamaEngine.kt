@@ -1995,7 +1995,8 @@ class LlamaEngine private constructor(
                 System.loadLibrary("mobiinfer")
                 runCatching { nativeSetCacheDir(context.cacheDir.absolutePath) }
                     .onFailure { Log.w(TAG, "Failed to register native cache dir", it) }
-                init(nativeLibDir, allowHtp = false)
+                init(nativeLibDir, allowHtp = android.os.Build.VERSION.SDK_INT >= 31 &&
+                    android.os.Build.SOC_MODEL.startsWith("SM8650", ignoreCase = true))
                 try {
                     nativeConfigureKvSnapshots(
                         kvSnapshotDir(context).absolutePath,

@@ -1442,6 +1442,13 @@ MoeRuntime::MoeRuntime(const std::string & model, const std::string & experts, i
     const int requested_ctx = cfg_ctx_size > 0 ? cfg_ctx_size : (context_size > 0 ? context_size : 4096);
     probe.context_size = moe_clamp_context_size(
             requested_ctx, qwen4, qwen35, low_vmem, phys_bytes, is_minicpm5);
+    // Keep the small HTP bank and move attention/KV to host memory on X14.
+    const bool x14_host_kv = low_vmem && qwen4 &&
+        mobiinfer::android_prop_get("ro.soc.model").find("SM8650") == 0;
+    if (x14_host_kv) {
+        probe.context_size = std::clamp(requested_ctx, 1024, 32768);
+        LOGi("X14 host KV ctx=%d, reduced expert bank", probe.context_size);
+    }
     if (probe.context_size != requested_ctx) {
         LOGw("MoE runtime: clamping context_size %d -> %d (qwen4=%d qwen35=%d minicpm5=%d low_vmem=%d ram_gb=%.1f)",
              requested_ctx, probe.context_size, qwen4 ? 1 : 0, qwen35 ? 1 : 0, is_minicpm5 ? 1 : 0,
@@ -1532,7 +1539,7 @@ MoeRuntime::MoeRuntime(const std::string & model, const std::string & experts, i
     // Resolve target KV cache quantization (F16 for <=8K, auto Q8_0 for 16K-32K on
     // non-low-VMEM HTP). Draft KV stays F16 because DFlash KV injection does not apply
     // Hadamard rotation.
-    const ggml_type default_kv_type = moe_should_use_q8_kv(probe.context_size, low_vmem)
+    const ggml_type default_kv_type = moe_should_use_q8_kv(probe.context_size, low_vmem && !x14_host_kv)
         ? GGML_TYPE_Q8_0
         : GGML_TYPE_F16;
     ggml_type resolved_kv_k = default_kv_type;
@@ -1754,6 +1761,7 @@ MoeRuntime::MoeRuntime(const std::string & model, const std::string & experts, i
     p.moe_experts = experts;
     p.moe_slot_bank = benchmark_bank;
     p.n_ctx = probe.context_size;
+    if (x14_host_kv) p.no_kv_offload = true;
     p.cache_type_k = resolved_kv_k;
     p.cache_type_v = resolved_kv_v;
     p.kv_paged = kv_paged_policy.enabled;
