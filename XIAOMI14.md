@@ -4,7 +4,7 @@ Fork personnel de la version 0.5.9 pour Xiaomi 14. Le paquet Android com.pintoru
 
 ## Premier essai
 
-Choisir Qwen4-35B-A3B Q2_K dans le gestionnaire. Le GGUF standard pèse 23,79 Go. Prévoir au moins 35 Go libres pour le téléchargement et les caches. La sélection automatique utilise Vulkan puis le CPU si nécessaire. Le profil écarte Hexagon et les fonctions réservées au NPU.
+Choisir Qwen4-35B-A3B Q2_K dans le gestionnaire. Le GGUF standard pèse 23,79 Go. Prévoir au moins 35 Go libres pour le téléchargement et les caches. La détection initiale conserve le catalogue GGUF standard, qui peut afficher GPU. Au chargement du fichier Qwen4-35B-A3B-Q2_K.gguf sur Hexagon v75, le moteur hybride réserve les huit dernières couches au NPU pour les opérations compatibles, avec les experts, les tables PLE, la sortie et le cache KV côté CPU. Les modèles découpés pour Hexagon ne sont pas nécessaires. Le CPU sert de repli.
 
 Sans réglage manuel, Qwen4 demande le plafond calculé à partir de la RAM physique rapportée par Android. À partir de 11 000 Mo et en dessous de 14 000 Mo, cela donne 262 144 tokens. Entre 9 000 et 11 000 Mo exclus à droite, cela donne 65 536 tokens. Le moteur peut encore limiter la fenêtre selon les métadonnées du modèle.
 
@@ -12,4 +12,15 @@ Au-delà de 128K, la gestion du cache KV sur stockage est expérimentale. Si le 
 
 ## Compilation
 
-Depuis Linux avec JDK 21, SDK Android 36.1 et ANDROID_HOME défini, lancer `./build-x14.sh`. Le script vérifie le SHA-256 de la publication amont et en extrait les bibliothèques ARM64. Gradle recompile la partie Android. Sans configuration de signature, signer le fichier app-release-unsigned.apk avec une clé personnelle. Conserver cette clé pour les mises à jour. Les modèles et clés ne sont pas inclus dans le dépôt.
+Depuis Linux avec JDK 21, SDK Android 36.1 et ANDROID_HOME défini, lancer `./build-x14.sh`. Le script vérifie le SHA-256 de la publication amont et en extrait les bibliothèques ARM64. Le script hybrid-native.sh recompile libmobiinfer.so avec le NDK 27.0.12077973 et conserve les autres bibliothèques amont. Gradle compile la partie Android. Sans configuration de signature, signer le fichier app-release-unsigned.apk avec une clé personnelle. Conserver cette clé pour les mises à jour. Les modèles et clés ne sont pas inclus dans le dépôt.
+
+## Mesure sur Xiaomi 14 (SM8650)
+
+Fenêtre allouée de 262 144 tokens, préremplissage de 8 tokens fixes puis six appels unitaires synchronisés, sans échantillonnage. Un essai par profil, hybride en premier. La mesure ne valide pas le remplissage de toute la fenêtre. HTP0 a reçu 187,29 Mio de poids et 46,63 Mio de tampon de calcul. Le CPU a gardé le reste du modèle en mémoire mappée.
+
+| Mode | Préremplissage (µs) | Étapes successives (µs) |
+| --- | ---: | --- |
+| Hybride | 4923512 | 4547848, 4407426, 4458708, 4366345, 4621269, 4833354 |
+| CPU | 5809274 | 4875595, 4813770, 4986523, 4931499, 4887510, 4908286 |
+
+Pour reproduire, régler la propriété Android debug.mobiinfer.x14 sur bench_htp ou bench_cpu via ADB, relancer le processus et filtrer logcat sur X14 bench. Vider cette propriété puis relancer pour revenir à l'utilisation normale. La valeur cpu désactive le mode hybride.

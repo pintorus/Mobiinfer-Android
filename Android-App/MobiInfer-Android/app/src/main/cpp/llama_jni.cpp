@@ -458,6 +458,7 @@ enum class RuntimeBackend {
 };
 
 static std::mutex       g_backend_mu;
+static bool x14_hybrid = false;
 static bool             g_allow_htp = true;
 static RuntimeBackend   g_active_backend = RuntimeBackend::CPU;
 static std::string      g_backend_description = "CPU";
@@ -1220,7 +1221,31 @@ Java_com_mobiinfer_demo_LlamaEngine_load(JNIEnv *env, jobject, jstring jmodel_pa
         }
     };
 
-    if (active_backend == RuntimeBackend::NPU_HEXAGON) {
+    // Keep the standard untiled file and host KV. Only dense tail tensors
+    // are eligible for HTP, never the large expert bank or embedding tables.
+    static llama_model_tensor_buft_override host_weights[] = {
+        { R"(_exps|\.ple_|token_embd|^output\.)", ggml_backend_cpu_buffer_type() },
+        { nullptr, nullptr }
+    };
+    x14_hybrid = false;
+    const auto x14_mode = mobiinfer::android_prop_get("debug.mobiinfer.x14");
+    if (!g_moe && large_file_mmap && query_hexagon_arch() == 75 &&
+        std::strstr(model_path, "Qwen4-35B-A3B-Q2_K.gguf") &&
+        x14_mode != "cpu" && x14_mode != "bench_cpu") {
+        devices[0] = ggml_backend_dev_by_name("HTP0");
+        x14_hybrid = probe_hexagon_session_usable(devices[0]);
+    }
+    if (x14_hybrid) {
+        configure_cpu_params(model_params, true);
+        model_params.devices = devices;
+        model_params.n_gpu_layers = 8;
+        model_params.tensor_buft_overrides = host_weights;
+        g_batch_size = 128;
+        std::lock_guard<std::mutex> lk(g_backend_mu);
+        g_active_backend = RuntimeBackend::NPU_HEXAGON;
+        g_backend_description = "X14 Hybrid (Hexagon v75 + CPU, host KV)";
+        LOGi("X14 hybrid requested: dense tail=8, experts=CPU, KV=CPU");
+    } else if (active_backend == RuntimeBackend::NPU_HEXAGON) {
         // v73 shares a narrow IOVA window between weights, KV and scratch.
         const int arch = query_hexagon_arch();
         const bool limit_dense_offload = !g_moe && arch > 0 && arch <= 73;
@@ -1353,7 +1378,8 @@ Java_com_mobiinfer_demo_LlamaEngine_load(JNIEnv *env, jobject, jstring jmodel_pa
     }
 
     auto *model = llama_model_load_from_file(model_path, model_params);
-    if (!model && active_backend == RuntimeBackend::GPU_VULKAN) {
+    if (!model && (x14_hybrid || active_backend == RuntimeBackend::GPU_VULKAN)) {
+        x14_hybrid = false;
         LOGw("Vulkan GPU model load failed; retrying on CPU fallback");
         llama_model_params cpu_params = llama_model_default_params();
         configure_cpu_params(cpu_params, large_file_mmap);
@@ -1641,7 +1667,8 @@ static llama_context *init_context(llama_model *model, const int n_ctx = DEFAULT
 
     llama_context_params ctx_params = llama_context_default_params();
     const int trained_context_size = llama_model_n_ctx_train(model);
-    const bool low_vmem = (g_active_backend == RuntimeBackend::NPU_HEXAGON) && tight_htp_vmem();
+    if (x14_hybrid) ctx_params.offload_kqv = false;
+    const bool low_vmem = !x14_hybrid && (g_active_backend == RuntimeBackend::NPU_HEXAGON) && tight_htp_vmem();
     int effective_n_ctx = n_ctx;
     if (trained_context_size > 0 && effective_n_ctx > trained_context_size) {
         LOGw("%s: requested n_ctx=%d exceeds model n_ctx_train=%d; clamping to %d",
@@ -1802,7 +1829,8 @@ Java_com_mobiinfer_demo_LlamaEngine_prepare(JNIEnv * /*env*/, jobject /*unused*/
     LOGi("%s: minicpmv_version=%d -> n_ctx=%d", __func__, g_minicpmv_version, n_ctx);
 
     auto *context = init_context(g_model, n_ctx);
-    if (!context && g_active_backend == RuntimeBackend::GPU_VULKAN && !g_loaded_model_path.empty()) {
+    if (!context && (x14_hybrid || g_active_backend == RuntimeBackend::GPU_VULKAN) && !g_loaded_model_path.empty()) {
+        x14_hybrid = false;
         LOGw("%s: Vulkan context prepare failed (n_ctx=%d); reloading model on CPU fallback", __func__, n_ctx);
         if (g_ctx_vision) {
             mtmd_free(g_ctx_vision);
@@ -1851,6 +1879,23 @@ Java_com_mobiinfer_demo_LlamaEngine_prepare(JNIEnv * /*env*/, jobject /*unused*/
     if (!context) {
         set_last_error("llama_init_from_model returned null");
         return 1;
+    }
+    const auto bench = mobiinfer::android_prop_get("debug.mobiinfer.x14");
+    if (bench == "bench_cpu" || bench == "bench_htp") {
+        // Fixed tokens, no chat history, no sampling or network.
+        llama_token fixed[] = {40, 1079, 264, 1588, 315, 279, 1920, 13};
+        auto start = ggml_time_us();
+        int rc = llama_decode(context, llama_batch_get_one(fixed, 8));
+        llama_synchronize(context);
+        const auto prefill = ggml_time_us() - start;
+        LOGi("X14 bench hybrid=%d ctx=%u prefill_us=%lld rc=%d", x14_hybrid, llama_n_ctx(context), (long long)prefill, rc);
+        for (int i = 0; !rc && i < 6; ++i) {
+            start = ggml_time_us();
+            rc = llama_decode(context, llama_batch_get_one(fixed+i, 1));
+            llama_synchronize(context);
+            LOGi("X14 bench step=%d us=%lld rc=%d", i, (long long)(ggml_time_us()-start), rc);
+        }
+        llama_memory_clear(llama_get_memory(context), true);
     }
     g_context = context;
     g_n_ctx = (int) llama_n_ctx(context);

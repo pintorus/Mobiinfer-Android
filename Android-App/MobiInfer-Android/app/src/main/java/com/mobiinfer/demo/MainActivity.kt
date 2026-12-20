@@ -170,6 +170,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingMediaFromShare = false
     private var isProcessingVideo = false
     private var hasAutoLoaded = false
+    private var x14BenchRequested = false
     /** Single source of truth for the model currently resident in [LlamaEngine]. */
     private val loadedModelId: String?
         get() = LlamaEngine.loadedModelId
@@ -1162,7 +1163,12 @@ class MainActivity : AppCompatActivity() {
     private fun initEngine() {
         lifecycleScope.launch(Dispatchers.Default) {
             engine = LlamaEngine.getInstance(applicationContext)
+            val mode = runCatching {
+                ProcessBuilder("/system/bin/getprop", "debug.mobiinfer.x14").start()
+                    .inputStream.bufferedReader().use { it.readLine() }
+            }.getOrNull()
             withContext(Dispatchers.Main) {
+                x14BenchRequested = mode == "bench_cpu" || mode == "bench_htp"
                 updateDmaPaceMode(resumed = isActivityResumed)
                 observeEngineState()
                 observeDownloads()
@@ -1221,6 +1227,11 @@ class MainActivity : AppCompatActivity() {
                         enableInput(false)
                     }
                     is LlamaState.Initialized -> {
+                        if (x14BenchRequested && !hasAutoLoaded) {
+                            x14BenchRequested = false
+                            hasAutoLoaded = true
+                            loadDefaultModel()
+                        }
                         isModelReady = false
                         showLoading(false)
                         syncSelectedModelUi()

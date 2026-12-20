@@ -8,4 +8,5 @@ echo "b5a247f94b85b9a276f6fa2ab6c72319b2205b6d57d019b40f63428d921b9523  $tmp/bas
 unzip -q "$tmp/base.apk" 'lib/arm64-v8a/*' -d "$tmp"
 mkdir -p app/src/main/jniLibs
 cp -R "$tmp/lib/arm64-v8a" app/src/main/jniLibs/
+../../hybrid-native.sh
 ./gradlew :app:assembleRelease "$@"
