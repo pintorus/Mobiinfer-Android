@@ -21,6 +21,9 @@ llama_moe_slot_runtime::impl::impl(const llama_model & model) :
     userdata_deferred(model.layers.size()),
     handoff_trace(env),
     dec_bindings(model.layers.size()) {
+#ifdef __ANDROID__
+    x14_cache.enabled = model.arch == LLM_ARCH_QWEN4EXP && n_expert == 256 && n_slots == 16;
+#endif
     moe_set_io_demand_priority(env.io_demand_priority);
     io_pool.configure(env);
     warm_pool.configure(env);

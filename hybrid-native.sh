@@ -9,7 +9,7 @@ mkdir -p "$obj"
 export obj bin
 compile_one(){
   out=$obj/$(basename "$1").o
-  if [[ ! -f $out || $1 -nt $out ]]; then
+  if [[ ! -f $out || $1 -nt $out || ( $1 == tools/server/server-context.cpp && tools/server/x14-split.h -nt $out ) ]]; then
     "$bin"/aarch64-linux-android24-clang++ -DLLAMA_HTTP_NO_UI -std=c++17 -O2 -fPIC -ffunction-sections -fdata-sections -I. -Icommon -Iinclude -Iggml/include -Iggml/src -Itools/mtmd -Itools/omni -Itools/omni/voxcpm2 -Ivendor -Ivendor/cpp-httplib -Itools/server -DGGML_SYSTEM_ARCH=ARM -DGGML_CPU_KLEIDIAI=1 -DGGML_OPENMP=1 -c "$1" -o "$out"
   fi
 }

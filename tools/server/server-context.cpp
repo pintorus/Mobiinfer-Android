@@ -23,6 +23,7 @@
 #include "speculative.h"
 #include "mtmd.h"
 #include "mtmd-helper.h"
+#include "x14-split.h"
 
 #include <algorithm>
 #include <chrono>
@@ -724,6 +725,7 @@ private:
     // use server_context methods instead
 
     common_params params_base;
+    x14_split split_x14;
 
     // note: keep these alive - they determine the lifetime of the model, context, etc.
     common_init_result_ptr llama_init;
@@ -1187,6 +1189,7 @@ private:
         ctx_dft.reset();
         model_dft.reset();
 
+        split_x14.reset();
         llama_init.reset();
 
         ctx_tgt = nullptr;
@@ -1506,6 +1509,7 @@ private:
             return false;
         }
 
+        if (!split_x14.init(params_base,model_tgt)) return false;
         vocab = llama_model_get_vocab(model_tgt);
 
         n_ctx = llama_n_ctx(ctx_tgt);
@@ -1810,6 +1814,7 @@ private:
             SLT_INF(slot, "new slot, n_ctx = %d\n", slot.n_ctx);
 
             slot.callback_on_release = [this](int id_slot) {
+                if (!split_x14.finish(ctx_tgt)) slots[id_slot].prompt_clear(false);
                 kv_trim_pending = true;
                 queue_tasks.pop_deferred_task(id_slot);
             };
@@ -4500,7 +4505,9 @@ private:
 
         // process the created batch of tokens
         for (int32_t i = 0; i < batch.n_tokens; i = i_next) {
-            const int32_t n_tokens = std::min(n_batch, batch.n_tokens - i);
+            int32_t n_tokens = std::min(n_batch, batch.n_tokens - i);
+            // Route the odd tail to CPU to avoid single-row execution on v75.
+            if (split_x14.cpu && !batch_is_embd && n_tokens>1 && n_tokens%2) --n_tokens;
 
             // 路线 A：整段 embedding 批次按 embd 送（token 与 embd 二者互斥，见
             // llama-batch.cpp 的 ubatch_add）。helper 已把批次规模限制在 n_batch 以内，
@@ -4646,7 +4653,7 @@ private:
                 }
             }
             const int ret = armed_tree_this_decode || tree_verify_slot == nullptr
-                ? llama_decode(ctx_tgt, batch_view)
+                ? split_x14.run(ctx_tgt, batch_view, !generating.empty())
                 : -1;
             if (profile_target) {
                 // Diagnostic synchronization makes this inclusive of completed
@@ -4943,7 +4950,7 @@ private:
 
                 const int tok_idx = slot.i_batch - i;
 
-                llama_token id = common_sampler_sample(slot.smpl.get(), slot.ctx_tgt, tok_idx);
+                llama_token id = common_sampler_sample(slot.smpl.get(), split_x14.decoding ? split_x14.cpu.get() : slot.ctx_tgt, tok_idx);
 
                 slot.i_batch = -1;
 

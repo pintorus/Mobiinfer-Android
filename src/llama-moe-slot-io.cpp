@@ -1891,6 +1891,12 @@ void llama_moe_slot_runtime::impl::readv_span_direct(int fd, size_t offset, stru
 // read one contiguous file span into several disjoint buffers, adjusting the iovecs on partial reads
 void llama_moe_slot_runtime::impl::readv_span(int fd, size_t offset, struct iovec * iov, int niov,
                 llama_moe_io_span_timing * out) {
+#ifdef __ANDROID__
+    if (x14_cache.serve(fd,offset,iov,niov,[&](size_t off, iovec *dst) {
+        if (moe_o_direct()) readv_span_direct(fd,off,dst,3,out);
+        else readv_span_buffered(fd,off,dst,3,out);
+    })) return;
+#endif
     if (moe_o_direct()) {
         readv_span_direct(fd, offset, iov, niov, out);
         return;

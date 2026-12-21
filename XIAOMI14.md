@@ -2,6 +2,16 @@
 
 Fork personnel de la version 0.5.9 pour Xiaomi 14. Le paquet Android com.pintorus.mobiinfer.xiaomi14 peut cohabiter avec l'original. Les mises à jour intégrées sont désactivées. Le téléchargement des modèles nécessite Internet.
 
+## Profil Split, version 30
+
+Cette version utilise deux variantes de Qwen4 Q2_K. Elle requiert le GGUF standard de 23,79 Go déjà installé par la version 28 et le paquet Hexagon de 25,5 Go de la version 29. Conserver les deux dossiers, y compris celui du modèle standard que le gestionnaire peut considérer comme inutilisé.
+
+Le préremplissage en lots de deux tokens utilise le NPU. Le dernier token d'une entrée de longueur impaire passe au CPU pour éviter le noyau DSP mono-token. Le modèle CPU utilise le GGUF standard en mémoire mappée. Le moteur copie l'état de la séquence à la transition et au retour, contrôle les tailles et les positions et échantillonne les logits du moteur actif.
+
+Le cache RAM du préremplissage est privé à chaque instance du modèle. Il utilise 64 groupes de 20 entrées de 1 032 192 octets et limite les allocations lorsque la mémoire disponible descend sous 1 800 Mio. Les compteurs X14 dans logcat décrivent ce cache supplémentaire, distinct de la banque de travail du DSP.
+
+Pour une compilation propre, exécuter `./build-x14.sh` avec le NDK 27.0.12077973 et le SDK Android 36.1. Le script reconstruit libllama et libmobiinfer et conserve les bibliothèques de calcul amont.
+
 ## Profil vitesse, version 29
 
 Sur Snapdragon SM8650, le moteur sonde Hexagon et sélectionne le paquet dédié de Qwen4 Q2_K si le NPU est accessible. La première ouverture de cette version coupe la réflexion longue et règle la fenêtre sur 32 768 tokens. L'utilisateur garde la main sur ces réglages. Le paquet de 25,5 Go est distinct du GGUF standard et les deux peuvent cohabiter.

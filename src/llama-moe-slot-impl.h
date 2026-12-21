@@ -889,7 +889,11 @@ struct moe_window_arena {
 
 } // namespace llama_moe_detail
 
+#include "x14-experts.h"
 struct llama_moe_slot_runtime::impl {
+#ifdef __ANDROID__
+    x14_expert_cache x14_cache;
+#endif
     using moe_io_pool = llama_moe_detail::moe_io_pool;
     using moe_handoff_trace = llama_moe_detail::moe_handoff_trace;
     using moe_handoff_context = llama_moe_detail::moe_handoff_context;

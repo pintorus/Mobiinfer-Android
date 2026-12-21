@@ -1668,7 +1668,7 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
 
     // On early return these locks must be released before the loader drops its mappings.
     llama_mlocks mlock_mmaps;
-    ml.init_mappings(!demand_page_ple, use_mlock ? &mlock_mmaps : nullptr);
+    ml.init_mappings(!demand_page_ple && !(arch == LLM_ARCH_QWEN4EXP && params.load_mode == LLAMA_LOAD_MODE_MMAP), use_mlock ? &mlock_mmaps : nullptr);
     pimpl->mappings.reserve(ml.mappings.size());
 
     // create the backend buffers
